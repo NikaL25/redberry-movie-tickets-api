@@ -15,8 +15,12 @@ export class HealthController {
   @Get()
   async health() {
     try {
-      await Promise.all([this.prisma.$queryRaw`SELECT 1`, this.maintenance.getWaitingCount()]);
-      return { data: { status: 'ok', database: 'ok', redis: 'ok' } };
+      await this.prisma.$queryRaw`SELECT 1`;
+      const redisOk = await this.maintenance
+        .getWaitingCount()
+        .then(() => true)
+        .catch(() => false);
+      return { data: { status: 'ok', database: 'ok', redis: redisOk ? 'ok' : 'unavailable' } };
     } catch {
       throw new ServiceUnavailableException('Backend dependencies are not ready');
     }

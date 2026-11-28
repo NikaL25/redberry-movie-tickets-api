@@ -48,10 +48,16 @@ export class NotificationsService {
       take: 200,
       orderBy: { scheduledAt: 'asc' },
     });
-    await Promise.all(due.map((item) => this.queue.add('send-release-reminder', { subscriptionId: item.id }, {
-      jobId: `movie-release-${item.id}`,
-      attempts: 5,
-      backoff: { type: 'exponential', delay: 30_000 },
-    })));
+    await Promise.all(
+      due.map((item) =>
+        this.queue
+          .add('send-release-reminder', { subscriptionId: item.id }, {
+            jobId: `movie-release-${item.id}`,
+            attempts: 5,
+            backoff: { type: 'exponential', delay: 30_000 },
+          })
+          .catch(() => undefined),
+      ),
+    );
   }
 }

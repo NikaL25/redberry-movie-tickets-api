@@ -33,6 +33,7 @@ COPY --from=builder /app/prisma ./prisma
 # Expose the application port (Render sets PORT automatically)
 EXPOSE 3000
 
-# Start the application using the production command
-CMD ["npm", "run", "start:prod"]
+# Start the application directly with node so signals and logs pass straight through
+CMD ["node", "dist/src/main.js"]
+
 

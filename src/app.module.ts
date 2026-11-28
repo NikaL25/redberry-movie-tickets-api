@@ -51,20 +51,28 @@ import { HealthModule } from './health/health.module';
     }),
     BullModule.forRootAsync({
       inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
-        connection: {
-          host: config.get<string>('REDIS_HOST', 'localhost'),
-          port: config.get<number>('REDIS_PORT', 6379),
-          password: config.get<string>('REDIS_PASSWORD') || undefined,
-          maxRetriesPerRequest: null,
-        },
-        defaultJobOptions: {
-          attempts: 5,
-          backoff: { type: 'exponential', delay: 1000 },
-          removeOnComplete: { age: 86400, count: 1000 },
-          removeOnFail: { age: 604800, count: 5000 },
-        },
-      }),
+      useFactory: (config: ConfigService) => {
+        const redisUrl = config.get<string>('REDIS_URL');
+        const rawHost = config.get<string>('REDIS_HOST', 'localhost');
+        return {
+          connection: redisUrl
+            ? { url: redisUrl, maxRetriesPerRequest: null }
+            : rawHost.startsWith('redis://') || rawHost.startsWith('rediss://')
+              ? { url: rawHost, maxRetriesPerRequest: null }
+              : {
+                  host: rawHost,
+                  port: config.get<number>('REDIS_PORT', 6379),
+                  password: config.get<string>('REDIS_PASSWORD') || undefined,
+                  maxRetriesPerRequest: null,
+                },
+          defaultJobOptions: {
+            attempts: 5,
+            backoff: { type: 'exponential', delay: 1000 },
+            removeOnComplete: { age: 86400, count: 1000 },
+            removeOnFail: { age: 604800, count: 5000 },
+          },
+        };
+      },
     }),
     ScheduleModule.forRoot(),
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
