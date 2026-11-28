@@ -40,11 +40,31 @@ async function bootstrap() {
     crossOriginResourcePolicy: { policy: 'cross-origin' },
   }));
 
-  const origins = (process.env.CORS_ORIGINS ?? 'http://localhost:5173')
+  const rawOrigins = process.env.CORS_ORIGINS ?? '';
+  const origins = rawOrigins
     .split(',')
-    .map((origin) => origin.trim())
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
     .filter(Boolean);
-  app.enableCors({ origin: origins, credentials: false });
+  app.enableCors({
+    origin: (
+      requestOrigin: string | undefined,
+      callback: (err: Error | null, allow?: boolean) => void,
+    ) => {
+      if (!requestOrigin) return callback(null, true);
+      const normalized = requestOrigin.replace(/\/+$/, '');
+      if (
+        origins.length === 0 ||
+        origins.includes('*') ||
+        origins.includes(normalized) ||
+        normalized.endsWith('.vercel.app') ||
+        normalized.startsWith('http://localhost:')
+      ) {
+        return callback(null, true);
+      }
+      return callback(null, false);
+    },
+    credentials: false,
+  });
 
   app.useGlobalPipes(new ValidationPipe({
     transform: true,
