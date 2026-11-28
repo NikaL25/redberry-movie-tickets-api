@@ -1,0 +1,332 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum MovieKind {
+  FILM
+  EVENT
+}
+
+enum MovieStatus {
+  NOW_PLAYING
+  COMING_SOON
+}
+
+enum HoldStatus {
+  ACTIVE
+  PROCESSING
+  CONVERTED
+  EXPIRED
+  RELEASED
+}
+
+enum OrderStatus {
+  PAID
+  REFUNDED
+}
+
+enum TicketStatus {
+  ACTIVE
+  REFUNDED
+}
+
+enum NotificationStatus {
+  SCHEDULED
+  SENT
+  FAILED
+  CANCELLED
+}
+
+model User {
+  id                Int                      @id @default(autoincrement())
+  username          String                   @unique @db.VarChar(40)
+  email             String                   @unique @db.VarChar(254)
+  passwordHash      String                   @db.VarChar(255)
+  avatarUrl         String?                  @db.VarChar(512)
+  fullName          String?                  @db.VarChar(80)
+  mobileNumber      String?                  @db.VarChar(9)
+  dateOfBirth       DateTime?                @db.Date
+  preferredVenueId  Int?
+  preferredVenue    Venue?                   @relation(fields: [preferredVenueId], references: [id], onDelete: SetNull)
+  holds             SeatHold[]
+  orders            Order[]
+  authSessions      AuthSession[]
+  notifications     MovieNotification[]
+  createdAt         DateTime                 @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime                 @updatedAt @db.Timestamptz(3)
+
+  @@index([preferredVenueId])
+}
+
+model AuthSession {
+  id        String    @id @db.Uuid
+  userId    Int
+  expiresAt DateTime  @db.Timestamptz(3)
+  revokedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+}
+
+model Venue {
+  id        Int           @id @default(autoincrement())
+  slug      String        @unique @db.VarChar(80)
+  name      String        @db.VarChar(120)
+  city      String        @db.VarChar(80)
+  address   String?       @db.VarChar(255)
+  formats   VenueFormat[]
+  halls     Hall[]
+  users     User[]
+  createdAt DateTime      @default(now()) @db.Timestamptz(3)
+}
+
+model Format {
+  id                Int           @id @default(autoincrement())
+  slug              String        @unique @db.VarChar(40)
+  name              String        @db.VarChar(80)
+  priceUpliftCents  Int           @default(0)
+  venues            VenueFormat[]
+  movies            MovieFormat[]
+  sessions          Session[]
+}
+
+model VenueFormat {
+  venueId Int
+  formatId Int
+  venue   Venue  @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  format  Format @relation(fields: [formatId], references: [id], onDelete: Cascade)
+
+  @@id([venueId, formatId])
+}
+
+model Language {
+  id        Int       @id @default(autoincrement())
+  slug      String    @unique @db.VarChar(40)
+  name      String    @db.VarChar(80)
+  code      String?   @db.VarChar(8)
+  sessions  Session[]
+}
+
+model Genre {
+  id     Int          @id @default(autoincrement())
+  slug   String       @unique @db.VarChar(40)
+  name   String       @db.VarChar(80)
+  movies MovieGenre[]
+}
+
+model AgeRating {
+  id          Int     @id @default(autoincrement())
+  code        String  @unique @db.VarChar(8)
+  minAge      Int
+  description String  @db.VarChar(255)
+  movies      Movie[]
+}
+
+model Movie {
+  id               Int          @id @default(autoincrement())
+  slug             String       @unique @db.VarChar(140)
+  title            String       @db.VarChar(180)
+  kind             MovieKind    @default(FILM)
+  status           MovieStatus
+  runtimeMinutes   Int
+  posterUrl        String?      @db.VarChar(512)
+  backdropUrl      String?      @db.VarChar(512)
+  releaseDate      DateTime     @db.Date
+  isFeatured       Boolean      @default(false)
+  synopsis         String       @db.Text
+  director         String?      @db.VarChar(180)
+  cast             String?      @db.Text
+  basePriceCents   Int          @default(2500)
+  ageRatingId      Int
+  ageRating        AgeRating    @relation(fields: [ageRatingId], references: [id], onDelete: Restrict)
+  genres           MovieGenre[]
+  formats          MovieFormat[]
+  sessions         Session[]
+  notifications    MovieNotification[]
+  createdAt        DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime     @updatedAt @db.Timestamptz(3)
+
+  @@index([status, releaseDate])
+  @@index([isFeatured, status])
+  @@index([title])
+}
+
+model MovieGenre {
+  movieId Int
+  genreId Int
+  movie   Movie @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  genre   Genre @relation(fields: [genreId], references: [id], onDelete: Cascade)
+
+  @@id([movieId, genreId])
+}
+
+model MovieFormat {
+  movieId  Int
+  formatId Int
+  movie    Movie  @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  format   Format @relation(fields: [formatId], references: [id], onDelete: Cascade)
+
+  @@id([movieId, formatId])
+}
+
+model Hall {
+  id        Int       @id @default(autoincrement())
+  venueId   Int
+  name      String    @db.VarChar(80)
+  venue     Venue     @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  seats     Seat[]
+  sessions  Session[]
+
+  @@unique([venueId, name])
+}
+
+model Seat {
+  id          Int        @id @default(autoincrement())
+  hallId      Int
+  code        String     @db.VarChar(12)
+  sectionName String     @db.VarChar(80)
+  rowLabel    String     @db.VarChar(8)
+  label       String     @db.VarChar(8)
+  seatNumber  Int
+  aisleAfter  Boolean    @default(false)
+  isAvailable Boolean    @default(true)
+  hall        Hall       @relation(fields: [hallId], references: [id], onDelete: Cascade)
+  heldSeats   HeldSeat[]
+  tickets     Ticket[]
+
+  @@unique([hallId, code])
+  @@index([hallId, sectionName, rowLabel, seatNumber])
+}
+
+model Session {
+  id          Int        @id @default(autoincrement())
+  movieId     Int
+  hallId      Int
+  formatId    Int
+  languageId  Int
+  startsAt    DateTime   @db.Timestamptz(3)
+  priceCents  Int
+  movie       Movie      @relation(fields: [movieId], references: [id], onDelete: Restrict)
+  hall        Hall       @relation(fields: [hallId], references: [id], onDelete: Restrict)
+  format      Format     @relation(fields: [formatId], references: [id], onDelete: Restrict)
+  language    Language   @relation(fields: [languageId], references: [id], onDelete: Restrict)
+  holds       SeatHold[]
+  heldSeats   HeldSeat[]
+  orders      Order[]
+  tickets     Ticket[]
+
+  @@unique([hallId, startsAt])
+  @@index([movieId, startsAt])
+  @@index([startsAt])
+  @@index([formatId, languageId, startsAt])
+}
+
+model TicketType {
+  id                     Int        @id @default(autoincrement())
+  slug                   String     @unique @db.VarChar(20)
+  name                   String     @db.VarChar(60)
+  priceRatio             Decimal    @db.Decimal(6, 4)
+  note                   String?    @db.VarChar(180)
+  blockedFromRatingAge   Int?
+  heldSeats              HeldSeat[]
+  tickets                Ticket[]
+}
+
+model SeatHold {
+  id         String      @id @default(uuid()) @db.Uuid
+  userId     Int
+  sessionId  Int
+  status     HoldStatus  @default(ACTIVE)
+  expiresAt  DateTime    @db.Timestamptz(3)
+  createdAt  DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime    @updatedAt @db.Timestamptz(3)
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session    Session     @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  seats      HeldSeat[]
+  order      Order?
+
+  @@index([sessionId, status, expiresAt])
+  @@index([userId, status])
+}
+
+model HeldSeat {
+  id           Int        @id @default(autoincrement())
+  holdId       String     @db.Uuid
+  sessionId    Int
+  seatId       Int
+  ticketTypeId Int
+  priceCents   Int
+  hold         SeatHold   @relation(fields: [holdId], references: [id], onDelete: Cascade)
+  session      Session    @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  seat         Seat       @relation(fields: [seatId], references: [id], onDelete: Restrict)
+  ticketType   TicketType @relation(fields: [ticketTypeId], references: [id], onDelete: Restrict)
+
+  @@unique([sessionId, seatId])
+  @@unique([holdId, seatId])
+  @@index([holdId])
+}
+
+model Order {
+  id                    Int         @id @default(autoincrement())
+  reference             String      @unique @db.VarChar(32)
+  userId                Int
+  sessionId             Int
+  holdId                String      @unique @db.Uuid
+  status                OrderStatus @default(PAID)
+  totalPriceCents       Int
+  paidAt                DateTime    @default(now()) @db.Timestamptz(3)
+  refundedAt            DateTime?   @db.Timestamptz(3)
+  cardLastFour          String      @db.Char(4)
+  paymentTransactionId  String      @db.VarChar(100)
+  contactFullName       String      @db.VarChar(80)
+  contactEmail          String      @db.VarChar(254)
+  contactMobileNumber   String      @db.VarChar(9)
+  user                  User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  session               Session     @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  hold                  SeatHold    @relation(fields: [holdId], references: [id], onDelete: Restrict)
+  tickets               Ticket[]
+  createdAt             DateTime    @default(now()) @db.Timestamptz(3)
+
+  @@index([userId, paidAt])
+  @@index([sessionId, status])
+}
+
+model Ticket {
+  id           Int          @id @default(autoincrement())
+  orderId      Int
+  sessionId    Int
+  seatId       Int
+  ticketTypeId Int
+  priceCents   Int
+  status       TicketStatus @default(ACTIVE)
+  order        Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  session      Session      @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  seat         Seat         @relation(fields: [seatId], references: [id], onDelete: Restrict)
+  ticketType   TicketType   @relation(fields: [ticketTypeId], references: [id], onDelete: Restrict)
+
+  @@unique([sessionId, seatId])
+  @@index([orderId])
+}
+
+model MovieNotification {
+  id          Int                @id @default(autoincrement())
+  userId      Int
+  movieId     Int
+  status      NotificationStatus @default(SCHEDULED)
+  scheduledAt DateTime           @db.Timestamptz(3)
+  sentAt      DateTime?          @db.Timestamptz(3)
+  lastError   String?            @db.VarChar(500)
+  user        User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movie       Movie              @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  createdAt   DateTime           @default(now()) @db.Timestamptz(3)
+
+  @@unique([userId, movieId])
+  @@index([status, scheduledAt])
+}
